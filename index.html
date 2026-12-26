@@ -529,6 +529,16 @@ body.solo-lectura [onclick*="openCuotaArbModal"], body.solo-lectura [onclick*="m
 body.solo-lectura [onclick*="deleteMovimientoLocal"], body.solo-lectura [onclick*="deleteProfe"], body.solo-lectura [onclick*="deleteGasto"],
 body.solo-lectura [onclick*="eliminarJugador"], body.solo-lectura [onclick*="eliminarPremio"], body.solo-lectura [onclick*="editMovimiento"],
 body.solo-lectura [onclick*="editGasto"], body.solo-lectura [onclick*="openAsignarLoteModal"], body.solo-lectura [onclick*="openBonoVentaModal"] { display: none !important; }
+
+/* Cantina */
+.cant-sub { background: none; border: 1px solid transparent; color: var(--text-muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.cant-sub.active { color: var(--text); border-color: var(--border); background: var(--surface2); }
+.cant-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
+.cant-tag { display: inline-block; border: 1px solid; border-radius: 10px; padding: 1px 8px; font-size: 11px; white-space: nowrap; }
+.cant-bar { height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.cant-bar > div { height: 100%; border-radius: 4px; }
+.cant-vacio { color: var(--text-muted); font-size: 13px; padding: 10px 0; }
+body.cant-ro .cant-edit { display: none !important; }
 </style>
 </head>
 <body>
@@ -545,6 +555,7 @@ body.solo-lectura [onclick*="editGasto"], body.solo-lectura [onclick*="openAsign
     <button class="tab-btn" onclick="switchTab('arbitraje')">🏐 Arbitraje</button>
     <button class="tab-btn" onclick="switchTab('bono26')">🎟 Bono26</button>
     <button class="tab-btn" onclick="switchTab('profes')">👨‍🏫 Profes</button>
+    <button class="tab-btn" onclick="switchTab('cantina')">🥤 Cantina</button>
   </div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;">
     <span id="conn-status" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;"></span>
@@ -1050,6 +1061,39 @@ body.solo-lectura [onclick*="editGasto"], body.solo-lectura [onclick*="openAsign
   </div>
 
   <!-- ═══════════════════════════════════════════ TAB: BONO26 -->
+  <!-- ═════════ TAB: CANTINA ═════════ -->
+  <div id="tab-cantina" class="tab-content">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h2 style="font-family:'DM Serif Display',serif;font-size:24px;margin-bottom:4px;">Cantina</h2>
+        <p style="color:var(--text-muted);font-size:13px;max-width:640px;">Caja propia de la cantina (separada de Contable): lo que se compra y se vende, saldo, ganancia por mes y control de stock. <span id="cant-estado" style="font-size:12px;"></span></p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select class="filter-sel" id="cant-anio" onchange="renderCantina()" title="Año"></select>
+        <select class="filter-sel" id="cant-mes" onchange="renderCantina()" title="Mes"></select>
+        <button class="btn btn-ghost btn-sm" onclick="cantActualizar()" title="Volver a leer desde Sheets">↻</button>
+        <button class="btn btn-ghost btn-sm cant-edit" onclick="cantOpenCfg()" title="Categorías y saldo inicial">⚙</button>
+      </div>
+    </div>
+    <div class="cant-acciones cant-edit" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+      <button class="btn btn-primary btn-sm" onclick="cantOpenMov('venta')">+ Venta</button>
+      <button class="btn btn-primary btn-sm" onclick="cantOpenMov('cierre')">+ Cierre de caja</button>
+      <button class="btn btn-ghost btn-sm" onclick="cantOpenMov('compra')">+ Compra</button>
+      <button class="btn btn-ghost btn-sm" onclick="cantOpenMov('gasto')">+ Gasto</button>
+      <button class="btn btn-ghost btn-sm" onclick="cantOpenMov('merma')">+ Merma / consumo</button>
+      <button class="btn btn-ghost btn-sm" onclick="cantOpenMov('ajuste')">📋 Conteo de stock</button>
+      <button class="btn btn-ghost btn-sm" onclick="cantOpenMov('ingreso')">+ Otro ingreso</button>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+      <button class="cant-sub active" data-v="resumen" onclick="cantVer('resumen')">Resumen</button>
+      <button class="cant-sub" data-v="movimientos" onclick="cantVer('movimientos')">Movimientos</button>
+      <button class="cant-sub" data-v="stock" onclick="cantVer('stock')">Stock</button>
+      <button class="cant-sub" data-v="productos" onclick="cantVer('productos')">Productos</button>
+      <button class="cant-sub" data-v="ventas" onclick="cantVer('ventas')">Qué se vende más</button>
+    </div>
+    <div id="cant-body"></div>
+  </div>
+
   <!-- ═════════ TAB: PROFES ═════════ -->
   <div id="tab-profes" class="tab-content">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
@@ -1771,6 +1815,41 @@ body.solo-lectura [onclick*="editGasto"], body.solo-lectura [onclick*="openAsign
 
 <div id="toast"></div>
 
+<!-- Cantina: movimiento -->
+<div class="overlay" id="cant-overlay">
+  <div class="modal" style="max-width:760px;width:96%;max-height:92vh;overflow:auto;">
+    <h2 id="cant-modal-title" style="font-family:'DM Serif Display',serif;font-size:20px;margin-bottom:12px;"></h2>
+    <div id="cant-modal-body"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeCantModal()">Cancelar</button><button class="btn btn-primary" onclick="cantSaveMov()">Guardar</button></div>
+  </div>
+</div>
+<!-- Cantina: producto -->
+<div class="overlay" id="cant-prod-overlay">
+  <div class="modal" style="max-width:480px;">
+    <h2 id="cant-prod-title" style="font-family:'DM Serif Display',serif;font-size:20px;margin-bottom:12px;"></h2>
+    <div class="form-group"><label>Nombre</label><input type="text" id="cp-nombre" placeholder="Ej: Gaseosa 500 ml, Alfajor triple, Vasos x50"></div>
+    <div class="cant-grid2">
+      <div class="form-group"><label>Categoría</label><select id="cp-cat" onchange="cantProdCat()"></select></div>
+      <div class="form-group"><label>Unidad</label><select id="cp-unidad"></select></div>
+      <div class="form-group"><label>Costo por unidad ($)</label><input type="number" min="0" id="cp-costo"></div>
+      <div class="form-group" id="cp-precio-wrap"><label>Precio de venta ($)</label><input type="number" min="0" id="cp-precio"></div>
+      <div class="form-group"><label>Stock mínimo (aviso de reponer)</label><input type="number" min="0" id="cp-min"></div>
+      <div class="form-group" style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="cp-activo" style="width:auto;"><label for="cp-activo" style="margin:0;">Activo</label></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" id="cp-del" style="margin-right:auto;color:var(--baja);" onclick="cantDelProd()">Borrar</button><button class="btn btn-ghost" onclick="closeCantProd()">Cancelar</button><button class="btn btn-primary" onclick="cantSaveProd()">Guardar</button></div>
+  </div>
+</div>
+<!-- Cantina: configuración -->
+<div class="overlay" id="cant-cfg-overlay">
+  <div class="modal" style="max-width:600px;max-height:92vh;overflow:auto;">
+    <h2 style="font-family:'DM Serif Display',serif;font-size:20px;margin-bottom:6px;">Configuración de Cantina</h2>
+    <div class="form-group"><label>Saldo inicial de la caja ($, en efectivo)</label><input type="number" id="cg-saldo" style="max-width:200px;"></div>
+    <p style="color:var(--text-muted);font-size:12px;margin:10px 0 8px;">Categorías. Al renombrar una, se actualizan sus productos y movimientos. Solo se puede quitar una categoría que no se haya usado.</p>
+    <div id="cg-rows"></div>
+    <button class="btn btn-ghost btn-sm" onclick="cantCfgAdd()">+ Categoría</button>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeCantCfg()">Cancelar</button><button class="btn btn-primary" onclick="cantSaveCfg()">Guardar</button></div>
+  </div>
+</div>
 <!-- Pantalla de ingreso -->
 <div id="login-overlay" style="display:none;position:fixed;inset:0;z-index:99999;background:var(--bg);align-items:center;justify-content:center;padding:20px;">
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:32px 28px;max-width:380px;width:100%;text-align:center;">
@@ -1852,7 +1931,8 @@ async function apiGet(action) {
 
 async function apiPost(body) {
   if (!API_URL) throw new Error('Sin URL de API configurada');
-  if (AUTH && AUTH.rol !== 'admin') throw new Error('solo_lectura');   // la consulta nunca envía cambios
+  // 'consulta' nunca envía cambios; 'cantina' solo los de la Cantina
+  if (AUTH && AUTH.rol !== 'admin' && !(AUTH.rol === 'cantina' && CANT_ACCIONES.indexOf(body.action) >= 0)) throw new Error('solo_lectura');
   body = Object.assign({}, body, { token: AUTH ? AUTH.token : '' });
   const res = await fetch(API_URL, {
     method: 'POST',
@@ -1867,7 +1947,9 @@ async function apiPost(body) {
 // ══════════════════════════════════════════
 // ACCESO CON GOOGLE (login, roles, cierre de sesión)
 // ══════════════════════════════════════════
-var AUTH = null;          // { token, email, nombre, rol: 'admin' | 'consulta', exp }
+var AUTH = null;          // { token, email, nombre, rol: 'admin' | 'cantina' | 'consulta', exp }
+var CANT_ACCIONES = ['saveCantinaMov','deleteCantinaMov','saveCantinaProd','deleteCantinaProd','saveCantinaCfg','saveCantinaBulk'];
+var CANT_BLOQUEADAS = ['cantOpenMov','cantEditarMov','cantSaveMov','cantDelMov','cantOpenProd','cantSaveProd','cantDelProd','cantOpenCfg','cantSaveCfg'];
 var appStarted = false;
 function $id(id) { return document.getElementById(id); }
 function esAdmin() { return !!AUTH && AUTH.rol === 'admin'; }
@@ -1959,11 +2041,16 @@ function aplicarSoloLectura() {
     };
   });
   var cv = $id('cuota-valor'); if (cv) cv.disabled = true;
+  // Solo consulta: tampoco puede cargar en Cantina
+  if (AUTH && AUTH.rol !== 'cantina') {
+    document.body.classList.add('cant-ro');
+    CANT_BLOQUEADAS.forEach(function(n) { if (typeof window[n] === 'function') window[n] = function() { toast('👁 Tu usuario es de solo consulta'); }; });
+  }
 }
 function authEntrar() {
   $id('login-overlay').style.display = 'none';
   var chip = $id('user-chip');
-  chip.textContent = (AUTH.nombre || AUTH.email) + ' · ' + (AUTH.rol === 'admin' ? 'Admin' : 'Consulta');
+  chip.textContent = (AUTH.nombre || AUTH.email) + ' · ' + (AUTH.rol === 'admin' ? 'Admin' : AUTH.rol === 'cantina' ? 'Cantina' : 'Consulta');
   chip.title = AUTH.email; chip.style.display = '';
   $id('btn-salir').style.display = '';
   $id('btn-accesos').style.display = esAdmin() ? '' : 'none';
@@ -2165,7 +2252,7 @@ function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
   // Activar botón correspondiente
-  const labels = { jugadores:'jugador', pagos:'registrar', ficha:'ficha', reporte:'reporte', dashboard:'dashboard', contable:'contable', arbitraje:'arbitraje', bono26:'bono', profes:'profes' };
+  const labels = { jugadores:'jugador', pagos:'registrar', ficha:'ficha', reporte:'reporte', dashboard:'dashboard', contable:'contable', arbitraje:'arbitraje', bono26:'bono', profes:'profes', cantina:'cantina' };
   document.querySelectorAll('.tab-btn').forEach(t => {
     if (t.textContent.toLowerCase().includes(labels[name] || name)) t.classList.add('active');
   });
@@ -2176,6 +2263,7 @@ function switchTab(name) {
   if (name === 'arbitraje') initArbitraje();
   if (name === 'bono26') initBono26();
   if (name === 'profes') initProfes();
+  if (name === 'cantina') initCantina();
 }
 
 // ══════════════════════════════════════════
@@ -6038,6 +6126,636 @@ function toast(msg) {
   t.classList.add('show');
   clearTimeout(toast._timer);
   toast._timer = setTimeout(function() { t.classList.remove('show'); }, 2800);
+}
+
+// ══════════════════════════════════════════
+// CANTINA — caja propia (separada de Contable) y control de stock
+// ══════════════════════════════════════════
+// Tipos de categoría: 'venta' (se vende, lleva stock) · 'insumo' (lleva stock, no se vende) · 'gasto' (sin stock)
+var CANT_CATS_DEFAULT = [
+  { n: 'Bebidas', t: 'venta' }, { n: 'Infusiones', t: 'venta' }, { n: 'Panificados', t: 'venta' }, { n: 'Sandwiches', t: 'venta' },
+  { n: 'Comidas', t: 'venta' }, { n: 'Golosinas', t: 'venta' }, { n: 'Snacks', t: 'venta' }, { n: 'Helados y postres', t: 'venta' },
+  { n: 'Frutas y saludables', t: 'venta' }, { n: 'Otros productos', t: 'venta' },
+  { n: 'Descartables', t: 'insumo' }, { n: 'Insumos de cocina', t: 'insumo' }, { n: 'Limpieza', t: 'insumo' },
+  { n: 'Gas y combustible', t: 'gasto' }, { n: 'Equipamiento y mantenimiento', t: 'gasto' }, { n: 'Servicios y personal', t: 'gasto' }, { n: 'Otros gastos', t: 'gasto' }
+];
+var CANT_TIPO_CAT = { venta: 'Se vende (con stock)', insumo: 'Insumo (con stock, no se vende)', gasto: 'Gasto (sin stock)' };
+var CANT_UNIDADES = ['unidad', 'pack', 'caja', 'docena', 'kg', 'litro'];
+var CANT_MEDIOS = ['Efectivo', 'Transferencia', 'Mercado Pago / QR', 'Tarjeta de débito', 'Tarjeta de crédito', 'Otro'];
+var CANT_EVENTOS = ['Venta diaria', 'Entrenamiento', 'Partido', 'Torneo', 'Evento especial'];
+var CANT_TIPOS = {
+  venta:   { l: 'Venta',           c: 'var(--activo)' },
+  cierre:  { l: 'Cierre de caja',  c: 'var(--activo)' },
+  ingreso: { l: 'Otro ingreso',    c: 'var(--activo)' },
+  compra:  { l: 'Compra',          c: 'var(--baja)' },
+  gasto:   { l: 'Gasto',           c: 'var(--baja)' },
+  merma:   { l: 'Merma / consumo', c: 'var(--lesionado)' },
+  ajuste:  { l: 'Conteo de stock', c: 'var(--accent)' }
+};
+var CANT_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+var cantProd = [], cantMovs = [], cantCfg = null, cantPend = [];
+var cantInit = false, cantLoaded = false, cantVista = 'resumen', cantEdit = null, cantEditProd = null, cantFlushing = false;
+var cantF = { tipo: '', evento: '', q: '', cat: '', estado: '', qp: '' };
+
+function cantPuede() { return !AUTH || AUTH.rol === 'admin' || AUTH.rol === 'cantina'; }
+function cantId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function cantMoney(n) { n = Math.round(Number(n) || 0); return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('es-AR'); }
+function cantNum(n) { return (Number(n) || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 }); }
+function cantCats() { return (cantCfg && cantCfg.cats && cantCfg.cats.length) ? cantCfg.cats : CANT_CATS_DEFAULT; }
+function cantCatTipo(n) { var c = cantCats().filter(function(x) { return x.n === n; })[0]; return c ? c.t : 'venta'; }
+function cantProdById(id) { return cantProd.filter(function(p) { return p.id === id; })[0] || null; }
+function cantQS(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+function cantVal(id) { var el = document.getElementById(id); return el ? String(el.value).trim() : ''; }
+function cantOpt(list, sel) { return list.map(function(v) { return '<option value="' + bonoEsc(v) + '"' + (v === sel ? ' selected' : '') + '>' + bonoEsc(v) + '</option>'; }).join(''); }
+function cantCard(val, label, color) {
+  return '<div class="stat-card" style="cursor:default;"><div class="stat-num" style="font-size:22px;color:' + (color || 'var(--accent)') + '">' + val + '</div><div class="stat-label">' + label + '</div></div>';
+}
+
+// ── Datos locales y sincronización (de a un registro, con cola si no hay conexión) ──
+function cantLoadLocal() {
+  function rd(k, d) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch(e) { return d; } }
+  cantProd = rd('club_cant_prod', []); cantMovs = rd('club_cant_movs', []); cantCfg = rd('club_cant_cfg', null); cantPend = rd('club_cant_pend', []);
+  if (!cantCfg || !cantCfg.cats) cantCfg = { cats: CANT_CATS_DEFAULT.slice(), saldoInicial: 0 };
+}
+function cantSaveLocal() {
+  localStorage.setItem('club_cant_prod', JSON.stringify(cantProd));
+  localStorage.setItem('club_cant_movs', JSON.stringify(cantMovs));
+  localStorage.setItem('club_cant_cfg', JSON.stringify(cantCfg));
+  localStorage.setItem('club_cant_pend', JSON.stringify(cantPend));
+}
+function cantEstado(txt, color) { var el = document.getElementById('cant-estado'); if (el) { el.textContent = txt; el.style.color = color || 'var(--text-muted)'; } }
+function cantSend(op) { cantPend.push(op); cantSaveLocal(); cantFlush(); }
+async function cantFlush() {
+  if (!cantPend.length) { cantEstado(API_URL ? '✓ Sincronizado' : 'Sin conexión a Sheets'); return; }
+  if (cantFlushing || !API_URL) return;
+  cantFlushing = true; cantEstado('Guardando...');
+  try {
+    while (cantPend.length) {
+      await apiPost(cantPend[0]);
+      cantPend.shift(); localStorage.setItem('club_cant_pend', JSON.stringify(cantPend));
+    }
+    cantEstado('✓ Sincronizado', 'var(--activo)');
+  } catch(e) {
+    console.warn('Cantina sync:', e);
+    cantEstado('⚠ ' + cantPend.length + ' cambio(s) sin subir — se reintenta', 'var(--lesionado)');
+  } finally { cantFlushing = false; }
+}
+
+async function initCantina() {
+  if (!cantInit) { cantLoadLocal(); cantInit = true; }
+  cantBuildAnios();
+  renderCantina();
+  if (!API_URL || cantLoaded) { cantFlush(); return; }
+  try {
+    await cantFlush();
+    if (cantPend.length) return;                 // hay cambios sin subir: se conserva lo local
+    var d = await apiGet('getCantina');
+    cantLoaded = true;
+    var vacio = !(d.productos || []).length && !(d.movimientos || []).length;
+    if (vacio && (cantProd.length || cantMovs.length)) {
+      if (cantPuede()) await apiPost({ action: 'saveCantinaBulk', productos: cantProd, movimientos: cantMovs, cfg: cantCfg });
+    } else {
+      cantProd = d.productos || []; cantMovs = d.movimientos || [];
+      if (d.cfg && d.cfg.cats) cantCfg = d.cfg;
+    }
+    if (!d.cfg && cantPuede()) cantSend({ action: 'saveCantinaCfg', cfg: cantCfg });
+    cantSaveLocal();
+    cantBuildAnios(); renderCantina();
+    cantEstado('✓ Sincronizado', 'var(--activo)');
+  } catch(e) { console.warn('getCantina:', e); cantEstado('⚠ Sin conexión: se muestra la copia local', 'var(--lesionado)'); }
+}
+function cantActualizar() { cantLoaded = false; initCantina(); }
+
+// ── Cálculo: stock, saldo y ventas (todo sale de los movimientos) ──
+function cantOrden() {
+  return cantMovs.map(function(m, i) { return { m: m, i: i }; }).sort(function(a, b) {
+    return a.m.fecha < b.m.fecha ? -1 : a.m.fecha > b.m.fecha ? 1 : a.i - b.i;
+  }).map(function(x) { return x.m; });
+}
+function cantCalc() {
+  var stock = {}, approx = {}, ultimo = {}, ventas = [], saldos = {}, medios = {};
+  var saldo = Number(cantCfg.saldoInicial) || 0;
+  if (saldo) medios['Efectivo'] = saldo;
+  cantProd.forEach(function(p) { stock[p.id] = 0; });
+  function suma(a) { return a.reduce(function(s, x) { return s + x; }, 0); }
+  cantOrden().forEach(function(m) {
+    var it = m.items || [];
+    if (m.tipo === 'ajuste') it.forEach(function(x) { stock[x.pid] = Number(x.cant) || 0; approx[x.pid] = false; ultimo[x.pid] = m.fecha; });
+    else if (m.tipo === 'compra') it.forEach(function(x) { stock[x.pid] = (stock[x.pid] || 0) + (Number(x.cant) || 0); ultimo[x.pid] = m.fecha; });
+    else if (m.tipo === 'merma') it.forEach(function(x) { stock[x.pid] = (stock[x.pid] || 0) - (Number(x.cant) || 0); ultimo[x.pid] = m.fecha; });
+    else if (m.tipo === 'venta') it.forEach(function(x) {
+      var p = cantProdById(x.pid), q = Number(x.cant) || 0;
+      stock[x.pid] = (stock[x.pid] || 0) - q; ultimo[x.pid] = m.fecha;
+      ventas.push({ m: m, pid: x.pid, cat: p ? p.categoria : 'Sin categoría', cant: q, monto: q * (Number(x.precio) || 0),
+        costo: q * (x.costo != null ? Number(x.costo) || 0 : (p ? Number(p.costo) || 0 : 0)), approx: false });
+    });
+    else if (m.tipo === 'cierre') it.forEach(function(x) {
+      // Se descuenta del stock repartiendo las unidades entre los productos de la categoría según lo que hay de cada uno
+      var q = Number(x.cant) || 0, monto = Number(x.monto) || 0;
+      var ps = cantProd.filter(function(p) { return p.categoria === x.cat; });
+      var pesos = ps.map(function(p) { return Math.max(stock[p.id] || 0, 0); });
+      if (!pesos.some(function(w) { return w > 0; })) { ps = ps.filter(function(p) { return p.activo !== false; }); pesos = ps.map(function() { return 1; }); }
+      if (!ps.length || q <= 0) { ventas.push({ m: m, pid: null, cat: x.cat, cant: q, monto: monto, costo: 0, approx: true }); return; }
+      var tot = suma(pesos), base = ps.map(function(p, k) { return q * pesos[k] / tot; }), asig;
+      if (Math.round(q) === q) {
+        asig = base.map(function(b) { return Math.floor(b); });
+        var resto = q - suma(asig);
+        base.map(function(b, k) { return { k: k, r: b - Math.floor(b) }; }).sort(function(a, b) { return b.r - a.r; })
+          .slice(0, resto).forEach(function(o) { asig[o.k]++; });
+      } else asig = base;
+      ps.forEach(function(p, k) {
+        if (!asig[k]) return;
+        stock[p.id] = (stock[p.id] || 0) - asig[k]; approx[p.id] = true; ultimo[p.id] = m.fecha;
+        ventas.push({ m: m, pid: p.id, cat: x.cat, cant: asig[k], monto: monto * asig[k] / q, costo: asig[k] * (Number(p.costo) || 0), approx: true });
+      });
+    });
+    saldo += (Number(m.ingreso) || 0) - (Number(m.egreso) || 0);
+    saldos[m.id] = saldo;
+    var sg = (Number(m.ingreso) || 0) > 0 ? 1 : -1, md = m.medios || {};
+    Object.keys(md).forEach(function(k) { medios[k] = (medios[k] || 0) + sg * (Number(md[k]) || 0); });
+  });
+  return { stock: stock, approx: approx, ultimo: ultimo, ventas: ventas, saldo: saldo, saldos: saldos, medios: medios };
+}
+
+// ── Período (año / mes) ──
+function cantAnio() { return cantVal('cant-anio') || String(new Date().getFullYear()); }
+function cantMes() { return cantVal('cant-mes'); }
+function cantEnPeriodo(f, todoElAnio) {
+  f = String(f || '');
+  return f.slice(0, 4) === cantAnio() && (todoElAnio || !cantMes() || f.slice(5, 7) === cantMes());
+}
+function cantPeriodoTxt() { var m = cantMes(); return (m ? CANT_MESES[Number(m) - 1] + ' ' : '') + cantAnio(); }
+function cantBuildAnios() {
+  var s = document.getElementById('cant-anio'); if (!s) return;
+  var prev = s.value, ys = {}, y0 = new Date().getFullYear();
+  ys[y0] = 1; ys[2026] = 1;
+  cantMovs.forEach(function(m) { var y = String(m.fecha || '').slice(0, 4); if (/^\d{4}$/.test(y)) ys[y] = 1; });
+  var l = Object.keys(ys).sort();
+  s.innerHTML = l.map(function(y) { return '<option>' + y + '</option>'; }).join('');
+  s.value = (prev && l.indexOf(prev) >= 0) ? prev : String(y0);
+  var sm = document.getElementById('cant-mes');
+  if (sm && !sm.getAttribute('data-init')) {
+    sm.innerHTML = '<option value="">Todo el año</option>' + CANT_MESES.map(function(n, i) { var v = (i < 9 ? '0' : '') + (i + 1); return '<option value="' + v + '">' + n + '</option>'; }).join('');
+    var mm = new Date().getMonth() + 1; sm.value = (mm < 10 ? '0' : '') + mm;
+    sm.setAttribute('data-init', '1');
+  }
+}
+
+// ── Render general ──
+function cantVer(v) { cantVista = v; renderCantina(); }
+function renderCantina() {
+  if (!cantInit) return;
+  cantQS('.cant-sub').forEach(function(b) { b.classList.toggle('active', b.getAttribute('data-v') === cantVista); });
+  var calc = cantCalc(), h = '';
+  if (cantVista === 'resumen') h = cantVistaResumen(calc);
+  else if (cantVista === 'movimientos') h = cantVistaMovs(calc);
+  else if (cantVista === 'stock') h = cantVistaStock(calc);
+  else if (cantVista === 'productos') h = cantVistaProductos(calc);
+  else h = cantVistaVentas(calc);
+  document.getElementById('cant-body').innerHTML = h;
+}
+
+function cantBajoMinimo(calc) {
+  return cantProd.filter(function(p) { return p.activo !== false && cantCatTipo(p.categoria) !== 'gasto' && (Number(p.stockMin) || 0) > 0 && (calc.stock[p.id] || 0) <= Number(p.stockMin); });
+}
+function cantValorStock(calc) {
+  return cantProd.reduce(function(s, p) { return s + Math.max(calc.stock[p.id] || 0, 0) * (Number(p.costo) || 0); }, 0);
+}
+
+// ── Resumen: saldo, ganancia por mes, saldo por medio y faltantes ──
+function cantVistaResumen(calc) {
+  var Y = cantAnio(), per = cantMovs.filter(function(m) { return cantEnPeriodo(m.fecha); });
+  var ing = per.reduce(function(s, m) { return s + (Number(m.ingreso) || 0); }, 0);
+  var egr = per.reduce(function(s, m) { return s + (Number(m.egreso) || 0); }, 0);
+  var bajos = cantBajoMinimo(calc), h = '';
+  h += '<div class="stats-grid" style="margin-bottom:18px;">' +
+    cantCard(cantMoney(calc.saldo), 'Saldo de caja (hoy)', calc.saldo >= 0 ? 'var(--activo)' : 'var(--baja)') +
+    cantCard(cantMoney(ing), 'Ingresos · ' + cantPeriodoTxt(), 'var(--activo)') +
+    cantCard(cantMoney(egr), 'Egresos · ' + cantPeriodoTxt(), 'var(--baja)') +
+    cantCard(cantMoney(ing - egr), 'Ganancia · ' + cantPeriodoTxt(), ing - egr >= 0 ? 'var(--activo)' : 'var(--baja)') +
+    cantCard(cantMoney(cantValorStock(calc)), 'Valor del stock (a costo)') +
+    cantCard(bajos.length, 'Productos para reponer', bajos.length ? 'var(--baja)' : 'var(--activo)') + '</div>';
+  // Ganancia por mes
+  var filas = CANT_MESES.map(function() { return { v: 0, oi: 0, c: 0, g: 0, cmv: 0 }; });
+  cantMovs.forEach(function(m) {
+    if (String(m.fecha).slice(0, 4) !== Y) return;
+    var f = filas[Number(String(m.fecha).slice(5, 7)) - 1]; if (!f) return;
+    if (m.tipo === 'venta' || m.tipo === 'cierre') f.v += Number(m.ingreso) || 0;
+    else if (m.tipo === 'ingreso') f.oi += Number(m.ingreso) || 0;
+    else if (m.tipo === 'compra') f.c += Number(m.egreso) || 0;
+    else if (m.tipo === 'gasto') f.g += Number(m.egreso) || 0;
+  });
+  calc.ventas.forEach(function(v) { if (String(v.m.fecha).slice(0, 4) === Y) { var f = filas[Number(String(v.m.fecha).slice(5, 7)) - 1]; if (f) f.cmv += v.costo; } });
+  var T = { v: 0, oi: 0, c: 0, g: 0, cmv: 0 };
+  var colG = function(n) { return '<td style="text-align:right;font-weight:700;color:' + (n >= 0 ? 'var(--activo)' : 'var(--baja)') + ';">' + cantMoney(n) + '</td>'; };
+  var r = filas.map(function(f, i) {
+    Object.keys(T).forEach(function(k) { T[k] += f[k]; });
+    var vacio = !f.v && !f.oi && !f.c && !f.g;
+    return '<tr' + (vacio ? ' style="opacity:.45;"' : '') + '><td>' + CANT_MESES[i] + '</td><td style="text-align:right;">' + cantMoney(f.v) + '</td><td style="text-align:right;">' + cantMoney(f.oi) +
+      '</td><td style="text-align:right;">' + cantMoney(f.c) + '</td><td style="text-align:right;">' + cantMoney(f.g) + '</td>' + colG(f.v + f.oi - f.c - f.g) +
+      '<td style="text-align:right;">' + cantMoney(f.cmv) + '</td>' + colG(f.v - f.cmv) + '</tr>';
+  }).join('');
+  r += '<tr style="border-top:2px solid var(--border);font-weight:700;"><td>Total ' + Y + '</td><td style="text-align:right;">' + cantMoney(T.v) + '</td><td style="text-align:right;">' + cantMoney(T.oi) +
+    '</td><td style="text-align:right;">' + cantMoney(T.c) + '</td><td style="text-align:right;">' + cantMoney(T.g) + '</td>' + colG(T.v + T.oi - T.c - T.g) +
+    '<td style="text-align:right;">' + cantMoney(T.cmv) + '</td>' + colG(T.v - T.cmv) + '</tr>';
+  h += '<div class="report-card" style="margin-bottom:18px;"><h3>Ganancia por mes · ' + Y + '</h3>' +
+    '<div class="table-wrap"><table><thead><tr><th>Mes</th><th style="text-align:right;">Ventas</th><th style="text-align:right;">Otros ingresos</th><th style="text-align:right;">Compras</th><th style="text-align:right;">Gastos</th><th style="text-align:right;">Ganancia</th><th style="text-align:right;">Costo de lo vendido</th><th style="text-align:right;">Margen bruto</th></tr></thead><tbody>' + r + '</tbody></table></div>' +
+    '<p style="color:var(--text-muted);font-size:12px;margin-top:8px;"><b>Ganancia</b> = lo que entró menos lo que salió de la caja en el mes. <b>Margen bruto</b> = ventas menos el costo de los productos vendidos (según el costo cargado en cada producto); muestra cuánto deja lo que se vende, aunque la mercadería se haya comprado otro mes.</p></div>';
+  // Saldo por medio de pago
+  var med = Object.keys(calc.medios).filter(function(k) { return Math.round(calc.medios[k]) !== 0; });
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">';
+  h += '<div class="report-card"><h3>Saldo por medio de pago</h3>' + (med.length ? '<table><tbody>' + med.map(function(k) {
+    return '<tr><td>' + bonoEsc(k) + '</td><td style="text-align:right;font-weight:600;">' + cantMoney(calc.medios[k]) + '</td></tr>'; }).join('') +
+    '<tr style="border-top:2px solid var(--border);font-weight:700;"><td>Total</td><td style="text-align:right;">' + cantMoney(calc.saldo) + '</td></tr></tbody></table>' : '<p class="cant-vacio">Sin movimientos todavía.</p>') + '</div>';
+  h += '<div class="report-card"><h3>Para reponer (stock en el mínimo o debajo)</h3>' + (bajos.length ? '<table><thead><tr><th>Producto</th><th style="text-align:right;">Stock</th><th style="text-align:right;">Mínimo</th></tr></thead><tbody>' + bajos.map(function(p) {
+    return '<tr><td>' + bonoEsc(p.nombre) + '<div style="font-size:11px;color:var(--text-muted);">' + bonoEsc(p.categoria) + '</div></td><td style="text-align:right;color:var(--baja);font-weight:700;">' + cantNum(calc.stock[p.id] || 0) + (calc.approx[p.id] ? ' ≈' : '') + '</td><td style="text-align:right;">' + cantNum(p.stockMin) + '</td></tr>'; }).join('') + '</tbody></table>'
+    : '<p class="cant-vacio">Nada para reponer.' + (cantProd.length ? '' : ' Cargá productos con su stock mínimo para recibir avisos.') + '</p>') + '</div>';
+  h += '</div>';
+  return h;
+}
+
+// ── Movimientos (libro de caja) ──
+function cantResumenItems(m) {
+  var it = m.items || [];
+  if (m.tipo === 'cierre') return it.map(function(x) { return cantNum(x.cant) + ' ' + bonoEsc(x.cat); }).join(', ');
+  var t = it.slice(0, 3).map(function(x) { var p = cantProdById(x.pid); return cantNum(x.cant) + '× ' + bonoEsc(p ? p.nombre : '(producto borrado)'); }).join(', ');
+  return t + (it.length > 3 ? ' y ' + (it.length - 3) + ' más' : '');
+}
+function cantMovsFiltrados() {
+  var q = cantF.q.toLowerCase();
+  return cantOrden().filter(function(m) {
+    if (!cantEnPeriodo(m.fecha)) return false;
+    if (cantF.tipo && m.tipo !== cantF.tipo) return false;
+    if (cantF.evento && m.evento !== cantF.evento) return false;
+    if (q && (m.detalle + ' ' + m.eventoDesc + ' ' + m.categoria + ' ' + cantResumenItems(m)).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
+function cantSetF(k, v) { cantF[k] = v; renderCantina(); var el = document.getElementById('cantf-' + k); if (el && el.tagName === 'INPUT') { el.focus(); el.setSelectionRange(v.length, v.length); } }
+function cantVistaMovs(calc) {
+  var lista = cantMovsFiltrados().reverse(), ed = cantPuede();
+  var ing = lista.reduce(function(s, m) { return s + (Number(m.ingreso) || 0); }, 0), egr = lista.reduce(function(s, m) { return s + (Number(m.egreso) || 0); }, 0);
+  var h = '<div class="toolbar" style="margin-bottom:12px;">' +
+    '<input class="search-box" id="cantf-q" placeholder="Buscar detalle, producto, evento..." value="' + bonoEsc(cantF.q) + '" oninput="cantSetF(\'q\', this.value)">' +
+    '<select class="filter-sel" onchange="cantSetF(\'tipo\', this.value)"><option value="">Todos los tipos</option>' + Object.keys(CANT_TIPOS).map(function(k) { return '<option value="' + k + '"' + (cantF.tipo === k ? ' selected' : '') + '>' + CANT_TIPOS[k].l + '</option>'; }).join('') + '</select>' +
+    '<select class="filter-sel" onchange="cantSetF(\'evento\', this.value)"><option value="">Todos los eventos</option>' + cantOpt(CANT_EVENTOS, cantF.evento) + '</select>' +
+    '<button class="btn btn-ghost btn-sm" onclick="exportCantinaCSV(\'movimientos\')">⬇ CSV</button></div>';
+  h += '<p style="color:var(--text-muted);font-size:13px;margin-bottom:8px;">' + lista.length + ' movimientos · ' + cantPeriodoTxt() + ' · Ingresos <b style="color:var(--activo)">' + cantMoney(ing) + '</b> · Egresos <b style="color:var(--baja)">' + cantMoney(egr) + '</b></p>';
+  if (!lista.length) return h + '<p class="cant-vacio">No hay movimientos en este período.</p>';
+  h += '<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Evento</th><th>Detalle</th><th>Medio de pago</th><th style="text-align:right;">Ingreso</th><th style="text-align:right;">Egreso</th><th style="text-align:right;">Saldo</th><th>Cargó</th>' + (ed ? '<th class="col-acciones"></th>' : '') + '</tr></thead><tbody>';
+  h += lista.map(function(m) {
+    var T = CANT_TIPOS[m.tipo] || { l: m.tipo, c: 'var(--text-muted)' };
+    var det = [m.tipo === 'gasto' ? bonoEsc(m.categoria) : '', cantResumenItems(m), bonoEsc(m.detalle || '')].filter(Boolean).join(' · ');
+    var md = Object.keys(m.medios || {}).filter(function(k) { return Number(m.medios[k]); });
+    return '<tr><td style="white-space:nowrap;">' + bonoEsc(m.fecha) + '</td><td><span class="cant-tag" style="color:' + T.c + ';border-color:' + T.c + ';">' + T.l + '</span></td>' +
+      '<td style="font-size:12px;">' + bonoEsc(m.evento || '') + (m.eventoDesc ? '<div style="color:var(--text-muted);">' + bonoEsc(m.eventoDesc) + '</div>' : '') + '</td>' +
+      '<td style="font-size:12px;max-width:340px;">' + det + '</td><td style="font-size:12px;">' + bonoEsc(md.join(', ')) + '</td>' +
+      '<td style="text-align:right;color:var(--activo);">' + (m.ingreso ? cantMoney(m.ingreso) : '') + '</td><td style="text-align:right;color:var(--baja);">' + (m.egreso ? cantMoney(m.egreso) : '') + '</td>' +
+      '<td style="text-align:right;font-weight:600;">' + cantMoney(calc.saldos[m.id]) + '</td><td style="font-size:11px;color:var(--text-muted);">' + bonoEsc(m.usuario || '') + '</td>' +
+      (ed ? '<td class="col-acciones" style="white-space:nowrap;"><button class="action-btn cant-edit" data-id="' + bonoEsc(m.id) + '" onclick="cantEditarMov(this.getAttribute(\'data-id\'))">✏️</button> <button class="action-btn cant-edit" data-id="' + bonoEsc(m.id) + '" onclick="cantDelMov(this.getAttribute(\'data-id\'))">🗑</button></td>' : '') + '</tr>';
+  }).join('') + '</tbody></table></div>';
+  return h;
+}
+
+// ── Stock ──
+function cantVistaStock(calc) {
+  var ps = cantProd.filter(function(p) { return cantCatTipo(p.categoria) !== 'gasto'; });
+  var estado = function(p) { var s = calc.stock[p.id] || 0, mn = Number(p.stockMin) || 0; return s <= 0 ? 'sin' : (mn > 0 && s <= mn) ? 'bajo' : 'ok'; };
+  var bajo = ps.filter(function(p) { return p.activo !== false && estado(p) === 'bajo'; }).length, sin = ps.filter(function(p) { return p.activo !== false && estado(p) === 'sin'; }).length;
+  var h = '<div class="stats-grid" style="margin-bottom:16px;">' + cantCard(ps.filter(function(p) { return p.activo !== false; }).length, 'Productos activos') +
+    cantCard(cantMoney(cantValorStock(calc)), 'Valor del stock (a costo)') + cantCard(bajo, 'Stock bajo', bajo ? 'var(--lesionado)' : 'var(--activo)') + cantCard(sin, 'Sin stock', sin ? 'var(--baja)' : 'var(--activo)') + '</div>';
+  var cats = cantCats().filter(function(c) { return c.t !== 'gasto'; }).map(function(c) { return c.n; });
+  h += '<div class="toolbar" style="margin-bottom:12px;"><select class="filter-sel" onchange="cantSetF(\'cat\', this.value)"><option value="">Todas las categorías</option>' + cantOpt(cats, cantF.cat) + '</select>' +
+    '<select class="filter-sel" onchange="cantSetF(\'estado\', this.value)"><option value="">Todos los estados</option><option value="ok"' + (cantF.estado === 'ok' ? ' selected' : '') + '>OK</option><option value="bajo"' + (cantF.estado === 'bajo' ? ' selected' : '') + '>Stock bajo</option><option value="sin"' + (cantF.estado === 'sin' ? ' selected' : '') + '>Sin stock</option></select>' +
+    '<button class="btn btn-ghost btn-sm" onclick="exportCantinaCSV(\'stock\')">⬇ CSV</button></div>';
+  var lista = ps.filter(function(p) { return (!cantF.cat || p.categoria === cantF.cat) && (!cantF.estado || (p.activo !== false && estado(p) === cantF.estado)); })
+    .sort(function(a, b) { return a.categoria.localeCompare(b.categoria) || a.nombre.localeCompare(b.nombre); });
+  if (!lista.length) return h + '<p class="cant-vacio">' + (ps.length ? 'Ningún producto con ese filtro.' : 'Todavía no hay productos. Cargalos en la pestaña Productos y después hacé el conteo inicial con "Conteo de stock".') + '</p>';
+  var EST = { ok: ['OK', 'var(--activo)'], bajo: ['Bajo', 'var(--lesionado)'], sin: ['Sin stock', 'var(--baja)'] };
+  h += '<div class="table-wrap"><table><thead><tr><th>Producto</th><th>Categoría</th><th>Unidad</th><th style="text-align:right;">Stock</th><th style="text-align:right;">Mínimo</th><th>Estado</th><th style="text-align:right;">Costo</th><th style="text-align:right;">Valor</th><th>Último movimiento</th></tr></thead><tbody>' +
+    lista.map(function(p) {
+      var s = calc.stock[p.id] || 0, e = EST[estado(p)];
+      return '<tr' + (p.activo === false ? ' style="opacity:.5;"' : '') + '><td>' + bonoEsc(p.nombre) + (p.activo === false ? ' <span style="font-size:11px;">(inactivo)</span>' : '') + '</td><td style="font-size:12px;">' + bonoEsc(p.categoria) + '</td><td style="font-size:12px;">' + bonoEsc(p.unidad) + '</td>' +
+        '<td style="text-align:right;font-weight:700;">' + cantNum(s) + (calc.approx[p.id] ? ' <span title="Aproximado: incluye ventas cargadas por cierre de caja desde el último conteo">≈</span>' : '') + '</td><td style="text-align:right;">' + cantNum(p.stockMin || 0) + '</td>' +
+        '<td><span class="cant-tag" style="color:' + e[1] + ';border-color:' + e[1] + ';">' + e[0] + '</span></td><td style="text-align:right;">' + cantMoney(p.costo) + '</td><td style="text-align:right;">' + cantMoney(Math.max(s, 0) * (Number(p.costo) || 0)) + '</td>' +
+        '<td style="font-size:12px;color:var(--text-muted);">' + bonoEsc(calc.ultimo[p.id] || '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<p style="color:var(--text-muted);font-size:12px;margin-top:8px;">≈ = stock aproximado: las ventas cargadas por <b>cierre de caja</b> (por categoría) se descuentan repartidas entre los productos de esa categoría. Un <b>conteo de stock</b> lo vuelve exacto.</p>';
+  return h;
+}
+
+// ── Productos ──
+function cantVistaProductos(calc) {
+  var ed = cantPuede(), q = cantF.qp.toLowerCase();
+  var h = '<div class="toolbar" style="margin-bottom:12px;"><input class="search-box" id="cantf-qp" placeholder="Buscar producto..." value="' + bonoEsc(cantF.qp) + '" oninput="cantSetF(\'qp\', this.value)">' +
+    '<button class="btn btn-primary btn-sm cant-edit" onclick="cantOpenProd()">+ Producto</button></div>';
+  var lista = cantProd.filter(function(p) { return !q || (p.nombre + ' ' + p.categoria).toLowerCase().indexOf(q) >= 0; })
+    .sort(function(a, b) { return a.categoria.localeCompare(b.categoria) || a.nombre.localeCompare(b.nombre); });
+  if (!lista.length) return h + '<p class="cant-vacio">' + (cantProd.length ? 'Ningún producto coincide.' : 'Cargá los productos que se venden y los insumos (descartables, limpieza...) con su costo, precio y stock mínimo.') + '</p>';
+  h += '<div class="table-wrap"><table><thead><tr><th>Producto</th><th>Categoría</th><th>Unidad</th><th style="text-align:right;">Costo</th><th style="text-align:right;">Precio de venta</th><th style="text-align:right;">Margen</th><th style="text-align:right;">Stock mínimo</th><th>Activo</th>' + (ed ? '<th class="col-acciones"></th>' : '') + '</tr></thead><tbody>' +
+    lista.map(function(p) {
+      var vende = cantCatTipo(p.categoria) === 'venta', mg = vende && p.precio > 0 ? Math.round((p.precio - p.costo) / p.precio * 100) : null;
+      return '<tr' + (p.activo === false ? ' style="opacity:.5;"' : '') + '><td>' + bonoEsc(p.nombre) + '</td><td style="font-size:12px;">' + bonoEsc(p.categoria) + '</td><td style="font-size:12px;">' + bonoEsc(p.unidad) + '</td>' +
+        '<td style="text-align:right;">' + cantMoney(p.costo) + '</td><td style="text-align:right;">' + (vende ? cantMoney(p.precio) : '—') + '</td>' +
+        '<td style="text-align:right;color:' + (mg === null ? 'var(--text-muted)' : mg >= 0 ? 'var(--activo)' : 'var(--baja)') + ';">' + (mg === null ? '—' : mg + '%') + '</td>' +
+        '<td style="text-align:right;">' + cantNum(p.stockMin || 0) + '</td><td>' + (p.activo === false ? 'No' : 'Sí') + '</td>' +
+        (ed ? '<td class="col-acciones"><button class="action-btn cant-edit" data-id="' + bonoEsc(p.id) + '" onclick="cantOpenProd(this.getAttribute(\'data-id\'))">✏️</button></td>' : '') + '</tr>';
+    }).join('') + '</tbody></table></div>';
+  return h;
+}
+
+// ── Análisis de ventas: qué se vende más ──
+function cantVistaVentas(calc) {
+  var vs = calc.ventas.filter(function(v) { return cantEnPeriodo(v.m.fecha) && (!cantF.evento || v.m.evento === cantF.evento); });
+  var tot = vs.reduce(function(s, v) { return s + v.monto; }, 0), uni = vs.reduce(function(s, v) { return s + v.cant; }, 0), cmv = vs.reduce(function(s, v) { return s + v.costo; }, 0);
+  var porCat = {}, porProd = {}, porEv = {}, regs = {};
+  vs.forEach(function(v) {
+    var c = porCat[v.cat] = porCat[v.cat] || { cant: 0, monto: 0, costo: 0 }; c.cant += v.cant; c.monto += v.monto; c.costo += v.costo;
+    if (v.pid) { var p = porProd[v.pid] = porProd[v.pid] || { cant: 0, monto: 0, costo: 0, approx: false }; p.cant += v.cant; p.monto += v.monto; p.costo += v.costo; p.approx = p.approx || v.approx; }
+    var ev = v.m.evento || 'Sin evento', e = porEv[ev] = porEv[ev] || { monto: 0, n: {} }; e.monto += v.monto; e.n[v.m.id] = 1;
+  });
+  var cats = Object.keys(porCat).sort(function(a, b) { return porCat[b].monto - porCat[a].monto; });
+  var h = '<div class="toolbar" style="margin-bottom:12px;"><select class="filter-sel" onchange="cantSetF(\'evento\', this.value)"><option value="">Todos los eventos</option>' + cantOpt(CANT_EVENTOS, cantF.evento) + '</select></div>';
+  h += '<div class="stats-grid" style="margin-bottom:16px;">' + cantCard(cantMoney(tot), 'Vendido · ' + cantPeriodoTxt(), 'var(--activo)') + cantCard(cantNum(uni), 'Unidades vendidas') +
+    cantCard(cantMoney(tot - cmv), 'Margen bruto', tot - cmv >= 0 ? 'var(--activo)' : 'var(--baja)') + cantCard(cats.length ? bonoEsc(cats[0]) : '—', 'Categoría que más vende') + '</div>';
+  if (!vs.length) return h + '<p class="cant-vacio">No hay ventas en este período.</p>';
+  var barra = function(pct, color) { return '<div class="cant-bar"><div style="width:' + Math.max(2, Math.round(pct)) + '%;background:' + (color || 'var(--accent)') + ';"></div></div>'; };
+  var maxC = porCat[cats[0]].monto || 1;
+  h += '<div class="report-card" style="margin-bottom:16px;"><h3>Ventas por categoría</h3><div class="table-wrap"><table><thead><tr><th>Categoría</th><th style="width:30%;"></th><th style="text-align:right;">Unidades</th><th style="text-align:right;">Monto</th><th style="text-align:right;">% del total</th><th style="text-align:right;">Margen bruto</th></tr></thead><tbody>' +
+    cats.map(function(k) { var c = porCat[k]; return '<tr><td>' + bonoEsc(k) + '</td><td>' + barra(c.monto / maxC * 100) + '</td><td style="text-align:right;">' + cantNum(c.cant) + '</td><td style="text-align:right;font-weight:600;">' + cantMoney(c.monto) + '</td><td style="text-align:right;">' + (tot ? Math.round(c.monto / tot * 100) : 0) + '%</td><td style="text-align:right;">' + cantMoney(c.monto - c.costo) + '</td></tr>'; }).join('') +
+    '</tbody></table></div></div>';
+  var prods = Object.keys(porProd).sort(function(a, b) { return porProd[b].cant - porProd[a].cant; }).slice(0, 10);
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;">';
+  h += '<div class="report-card"><h3>Top 10 productos (por unidades)</h3>' + (prods.length ? '<table><thead><tr><th>Producto</th><th style="text-align:right;">Unidades</th><th style="text-align:right;">Monto</th><th style="text-align:right;">Margen</th></tr></thead><tbody>' +
+    prods.map(function(id) { var p = cantProdById(id), x = porProd[id]; return '<tr><td>' + bonoEsc(p ? p.nombre : '(borrado)') + '<div style="font-size:11px;color:var(--text-muted);">' + bonoEsc(p ? p.categoria : '') + '</div></td><td style="text-align:right;font-weight:600;">' + cantNum(x.cant) + (x.approx ? ' ≈' : '') + '</td><td style="text-align:right;">' + cantMoney(x.monto) + '</td><td style="text-align:right;">' + cantMoney(x.monto - x.costo) + '</td></tr>'; }).join('') +
+    '</tbody></table><p style="color:var(--text-muted);font-size:11px;margin-top:6px;">≈ incluye ventas por cierre de caja, repartidas por categoría.</p>' : '<p class="cant-vacio">Las ventas por cierre de caja sin productos cargados no se pueden detallar por producto.</p>') + '</div>';
+  var evs = Object.keys(porEv).sort(function(a, b) { return porEv[b].monto - porEv[a].monto; });
+  h += '<div class="report-card"><h3>Ventas por evento</h3><table><thead><tr><th>Evento</th><th style="text-align:right;">Registros</th><th style="text-align:right;">Monto</th><th style="text-align:right;">Promedio</th></tr></thead><tbody>' +
+    evs.map(function(k) { var e = porEv[k], n = Object.keys(e.n).length; return '<tr><td>' + bonoEsc(k) + '</td><td style="text-align:right;">' + n + '</td><td style="text-align:right;font-weight:600;">' + cantMoney(e.monto) + '</td><td style="text-align:right;">' + cantMoney(e.monto / n) + '</td></tr>'; }).join('') + '</tbody></table>';
+  // Productos vendibles con stock que no se vendieron en los últimos 30 días
+  var lim = new Date(); lim.setDate(lim.getDate() - 30); var limS = lim.getFullYear() + '-' + String(lim.getMonth() + 1).padStart(2, '0') + '-' + String(lim.getDate()).padStart(2, '0');
+  var vend = {}; calc.ventas.forEach(function(v) { if (v.pid && v.m.fecha >= limS) vend[v.pid] = 1; });
+  var quietos = cantProd.filter(function(p) { return p.activo !== false && cantCatTipo(p.categoria) === 'venta' && (calc.stock[p.id] || 0) > 0 && !vend[p.id]; });
+  h += '<h3 style="margin-top:16px;">Sin ventas en los últimos 30 días</h3>' + (quietos.length ? '<p style="font-size:13px;">' + quietos.map(function(p) { return bonoEsc(p.nombre) + ' (' + cantNum(calc.stock[p.id]) + ')'; }).join(' · ') + '</p>' : '<p class="cant-vacio">Todo lo que hay en stock se vendió en el último mes.</p>') + '</div>';
+  h += '</div>';
+  return h;
+}
+
+// ── Alta / edición de movimientos ──
+function cantEditarMov(id) { cantOpenMov(null, id); }
+function cantOpenMov(tipo, id) {
+  if (!cantInit) { cantLoadLocal(); cantInit = true; }
+  var m = id ? cantMovs.filter(function(x) { return x.id === id; })[0] : null;
+  if (m) tipo = m.tipo;
+  if (!CANT_TIPOS[tipo]) return;
+  cantEdit = { tipo: tipo, id: m ? m.id : null };
+  document.getElementById('cant-modal-title').textContent = (m ? 'Editar: ' : '') + CANT_TIPOS[tipo].l;
+  var calc = cantCalc(), h = '<div class="cant-grid2">';
+  h += '<div class="form-group"><label>Fecha</label><input type="date" id="cm-fecha" value="' + bonoEsc(m ? m.fecha : bonoHoy()) + '"></div>';
+  if (['venta', 'cierre', 'merma'].indexOf(tipo) >= 0) {
+    h += '<div class="form-group"><label>Evento</label><select id="cm-evento">' + cantOpt(CANT_EVENTOS, m ? m.evento : 'Venta diaria') + '</select></div>';
+    h += '<div class="form-group"><label>Detalle del evento</label><input type="text" id="cm-evdesc" placeholder="Ej: vs Club Atlético / Torneo Apertura" value="' + bonoEsc(m ? m.eventoDesc : '') + '"></div>';
+  }
+  if (['venta', 'compra', 'gasto', 'ingreso'].indexOf(tipo) >= 0) {
+    var med0 = m ? (Object.keys(m.medios || {})[0] || 'Efectivo') : 'Efectivo';
+    h += '<div class="form-group"><label>Medio de pago</label><select id="cm-medio">' + cantOpt(CANT_MEDIOS, med0) + '</select></div>';
+  }
+  if (tipo === 'gasto') {
+    var cg = cantCats().map(function(c) { return c.n; });
+    h += '<div class="form-group"><label>Categoría</label><select id="cm-cat">' + cantOpt(cg, m ? m.categoria : (cantCats().filter(function(c) { return c.t === 'gasto'; })[0] || {}).n) + '</select></div>';
+  }
+  if (tipo === 'gasto' || tipo === 'ingreso') h += '<div class="form-group"><label>Monto ($)</label><input type="number" min="0" id="cm-monto" value="' + (m ? (m.egreso || m.ingreso || '') : '') + '" oninput="cantMovTotal()"></div>';
+  var lbl = { compra: 'Proveedor / detalle', merma: 'Motivo (vencido, roto, consumo de cocina...)', ajuste: 'Detalle (ej: Stock inicial, conteo mensual)' }[tipo] || 'Detalle';
+  h += '<div class="form-group" style="grid-column:1/-1;"><label>' + lbl + '</label><input type="text" id="cm-detalle" value="' + bonoEsc(m ? m.detalle : (tipo === 'ajuste' && !cantMovs.some(function(x) { return x.tipo === 'ajuste'; }) ? 'Stock inicial' : '')) + '"></div></div>';
+  if (['venta', 'compra', 'merma', 'ajuste'].indexOf(tipo) >= 0) h += cantGridProductos(tipo, m, calc);
+  if (tipo === 'cierre') h += cantGridCierre(m);
+  if (tipo !== 'merma' && tipo !== 'ajuste') h += '<div id="cm-total" style="text-align:right;font-size:18px;font-weight:700;margin-top:12px;"></div>';
+  if (tipo === 'ajuste') h += '<p style="color:var(--text-muted);font-size:12px;margin-top:10px;">Cargá lo que contaste físicamente. Los casilleros vacíos no se modifican. El stock pasa a ser exactamente lo que cargues.</p>';
+  if (tipo === 'merma') h += '<p style="color:var(--text-muted);font-size:12px;margin-top:10px;">Descuenta stock sin mover dinero: vencidos, roturas, lo que se usa en la cocina o se regala.</p>';
+  document.getElementById('cant-modal-body').innerHTML = h;
+  document.getElementById('cant-overlay').classList.add('open');
+  cantMovTotal();
+}
+function cantGridProductos(tipo, m, calc) {
+  var tiposOk = tipo === 'venta' ? ['venta'] : ['venta', 'insumo'], usados = {};
+  ((m && m.items) || []).forEach(function(x) { usados[x.pid] = x; });
+  var ps = cantProd.filter(function(p) { return usados[p.id] || (p.activo !== false && tiposOk.indexOf(cantCatTipo(p.categoria)) >= 0); })
+    .sort(function(a, b) { return a.categoria.localeCompare(b.categoria) || a.nombre.localeCompare(b.nombre); });
+  if (!ps.length) return '<p class="cant-vacio">No hay productos cargados para esto. Crealos en la pestaña Productos' + (tipo === 'venta' ? ', o usá "Cierre de caja" para cargar por categoría.' : '.') + '</p>';
+  var colP = tipo === 'venta' ? 'Precio' : tipo === 'compra' ? 'Costo unitario' : '', colQ = tipo === 'ajuste' ? 'Conteo' : 'Cantidad', cat = null;
+  var h = '<input class="search-box" style="width:100%;margin:6px 0 8px;" placeholder="Buscar producto..." oninput="cantBuscarGrid(this.value)">' +
+    '<div class="table-wrap" style="max-height:44vh;overflow:auto;"><table id="cm-grid"><thead><tr><th>Producto</th><th style="text-align:right;">Stock</th>' + (colP ? '<th>' + colP + '</th>' : '') + '<th>' + colQ + '</th>' + (colP ? '<th style="text-align:right;">Subtotal</th>' : '') + '</tr></thead><tbody oninput="cantMovTotal()">';
+  ps.forEach(function(p) {
+    if (p.categoria !== cat) { cat = p.categoria; h += '<tr class="cm-cathead"><td colspan="5" style="font-weight:700;color:var(--accent);font-size:12px;padding-top:10px;">' + bonoEsc(cat) + '</td></tr>'; }
+    var u = usados[p.id], pr = u && u.precio != null ? u.precio : (tipo === 'venta' ? p.precio : p.costo);
+    h += '<tr data-busca="' + bonoEsc((p.nombre + ' ' + p.categoria).toLowerCase()) + '"><td>' + bonoEsc(p.nombre) + ' <span style="font-size:11px;color:var(--text-muted);">' + bonoEsc(p.unidad) + '</span></td>' +
+      '<td style="text-align:right;font-size:12px;color:var(--text-muted);">' + cantNum(calc.stock[p.id] || 0) + (calc.approx[p.id] ? ' ≈' : '') + '</td>' +
+      (colP ? '<td><input type="number" min="0" class="cm-p" data-pid="' + bonoEsc(p.id) + '" value="' + (Number(pr) || '') + '" style="width:95px;"></td>' : '') +
+      '<td><input type="number" min="0" step="any" class="cm-q" data-pid="' + bonoEsc(p.id) + '" value="' + (u ? u.cant : '') + '" style="width:80px;"></td>' +
+      (colP ? '<td class="cm-sub" data-pid="' + bonoEsc(p.id) + '" style="text-align:right;font-size:12px;"></td>' : '') + '</tr>';
+  });
+  return h + '</tbody></table></div>';
+}
+function cantBuscarGrid(q) {
+  q = q.toLowerCase();
+  cantQS('#cm-grid tbody tr').forEach(function(tr) {
+    if (tr.classList.contains('cm-cathead')) { tr.style.display = q ? 'none' : ''; return; }
+    tr.style.display = !q || tr.getAttribute('data-busca').indexOf(q) >= 0 ? '' : 'none';
+  });
+}
+function cantGridCierre(m) {
+  var it = {}; ((m && m.items) || []).forEach(function(x) { it[x.cat] = x; });
+  var cats = cantCats().filter(function(c) { return c.t === 'venta' || it[c.n]; });
+  var md = (m && m.medios) || {};
+  return '<p style="color:var(--text-muted);font-size:12px;margin:8px 0;">Cargá lo vendido en el evento por categoría (unidades y plata). El stock se descuenta repartido entre los productos de cada categoría.</p>' +
+    '<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;" oninput="cantMovTotal()">' +
+    '<div class="table-wrap"><table><thead><tr><th>Categoría</th><th>Unidades</th><th>Monto ($)</th></tr></thead><tbody>' +
+    cats.map(function(c) { var x = it[c.n] || {}; return '<tr><td>' + bonoEsc(c.n) + '</td><td><input type="number" min="0" class="cm-cq" data-cat="' + bonoEsc(c.n) + '" value="' + (x.cant || '') + '" style="width:75px;"></td><td><input type="number" min="0" class="cm-cm" data-cat="' + bonoEsc(c.n) + '" value="' + (x.monto || '') + '" style="width:100px;"></td></tr>'; }).join('') +
+    '</tbody></table></div><div><table><thead><tr><th>Cobrado por medio</th><th>$</th></tr></thead><tbody>' +
+    CANT_MEDIOS.map(function(k) { return '<tr><td style="font-size:13px;">' + bonoEsc(k) + '</td><td><input type="number" min="0" class="cm-md" data-medio="' + bonoEsc(k) + '" value="' + (md[k] || '') + '" style="width:100px;"></td></tr>'; }).join('') +
+    '</tbody></table><div id="cm-medios-dif" style="font-size:12px;margin-top:6px;"></div></div></div>';
+}
+function cantMovTotal() {
+  if (!cantEdit) return;
+  var t = cantEdit.tipo, tot = 0;
+  if (t === 'venta' || t === 'compra') cantQS('.cm-q').forEach(function(inp) {
+    var pid = inp.getAttribute('data-pid'), q = Number(inp.value) || 0, pe = document.querySelector('.cm-p[data-pid="' + pid + '"]'), s = q * (Number(pe && pe.value) || 0);
+    tot += s; var sc = document.querySelector('.cm-sub[data-pid="' + pid + '"]'); if (sc) sc.textContent = q ? cantMoney(s) : '';
+  });
+  if (t === 'cierre') {
+    cantQS('.cm-cm').forEach(function(i) { tot += Number(i.value) || 0; });
+    var sm = 0; cantQS('.cm-md').forEach(function(i) { sm += Number(i.value) || 0; });
+    var d = document.getElementById('cm-medios-dif');
+    if (d) d.innerHTML = !sm ? '<span style="color:var(--text-muted);">Si no cargás medios, se toma todo en efectivo.</span>'
+      : Math.abs(sm - tot) < 1 ? '<span style="color:var(--activo);">✓ Coincide con el total</span>' : '<span style="color:var(--baja);">Cobrado ' + cantMoney(sm) + ' · diferencia ' + cantMoney(sm - tot) + '</span>';
+  }
+  if (t === 'gasto' || t === 'ingreso') tot = Number(cantVal('cm-monto')) || 0;
+  var el = document.getElementById('cm-total'); if (el) el.textContent = 'Total: ' + cantMoney(tot);
+}
+function closeCantModal() { document.getElementById('cant-overlay').classList.remove('open'); cantEdit = null; }
+
+function cantSaveMov() {
+  var E = cantEdit; if (!E) return;
+  var tipo = E.tipo, ant = E.id ? cantMovs.filter(function(x) { return x.id === E.id; })[0] : null;
+  var m = { id: E.id || cantId(), fecha: cantVal('cm-fecha'), tipo: tipo, evento: cantVal('cm-evento'), eventoDesc: cantVal('cm-evdesc'),
+    detalle: cantVal('cm-detalle'), categoria: cantVal('cm-cat'), items: [], medios: {}, ingreso: 0, egreso: 0,
+    usuario: AUTH ? AUTH.nombre : (ant ? ant.usuario : '') };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha)) { toast('Ingresá la fecha'); return; }
+  var total = 0, costos = [];
+  if (['venta', 'compra', 'merma', 'ajuste'].indexOf(tipo) >= 0) {
+    cantQS('.cm-q').forEach(function(inp) {
+      var raw = String(inp.value).trim(); if (raw === '') return;
+      var q = Number(raw); if (isNaN(q) || q < 0 || (tipo !== 'ajuste' && q === 0)) return;
+      var pid = inp.getAttribute('data-pid'), p = cantProdById(pid), it = { pid: pid, cant: q };
+      if (tipo === 'venta' || tipo === 'compra') { var pe = document.querySelector('.cm-p[data-pid="' + pid + '"]'); it.precio = Number(pe && pe.value) || 0; total += q * it.precio; }
+      if (tipo === 'venta') it.costo = p ? Number(p.costo) || 0 : 0;
+      if (tipo === 'compra' && p && it.precio > 0 && it.precio !== Number(p.costo)) costos.push({ p: p, costo: it.precio });
+      m.items.push(it);
+    });
+    if (!m.items.length) { toast('Cargá al menos una cantidad'); return; }
+    if ((tipo === 'venta' || tipo === 'compra') && total <= 0) { toast('El total es $0: revisá los precios' + (tipo === 'venta' ? ' (lo regalado va como Merma / consumo)' : '')); return; }
+  }
+  if (tipo === 'cierre') {
+    cantQS('.cm-cq').forEach(function(inp) {
+      var c = inp.getAttribute('data-cat'), q = Number(inp.value) || 0, mi = document.querySelector('.cm-cm[data-cat="' + c.replace(/"/g, '\\"') + '"]'), mo = Number(mi && mi.value) || 0;
+      if (q > 0 || mo > 0) { m.items.push({ cat: c, cant: q, monto: mo }); total += mo; }
+    });
+    if (total <= 0) { toast('Cargá el monto vendido de al menos una categoría'); return; }
+    var sm = 0; cantQS('.cm-md').forEach(function(i) { var v = Number(i.value) || 0; if (v > 0) { m.medios[i.getAttribute('data-medio')] = v; sm += v; } });
+    if (!sm) m.medios = { Efectivo: total };
+    else if (Math.abs(sm - total) >= 1) { toast('Lo cobrado por medio de pago (' + cantMoney(sm) + ') no coincide con el total (' + cantMoney(total) + ')'); return; }
+  }
+  if (tipo === 'gasto' || tipo === 'ingreso') {
+    total = Number(cantVal('cm-monto')) || 0;
+    if (total <= 0) { toast('Ingresá el monto'); return; }
+    if (tipo === 'gasto' && !m.categoria) { toast('Elegí la categoría'); return; }
+    if (!m.detalle && tipo === 'ingreso') { toast('Contá de qué es el ingreso en el detalle'); return; }
+  }
+  if (['venta', 'compra', 'gasto', 'ingreso'].indexOf(tipo) >= 0) { m.medios = {}; m.medios[cantVal('cm-medio') || 'Efectivo'] = total; }
+  if (tipo === 'venta' || tipo === 'cierre' || tipo === 'ingreso') m.ingreso = total;
+  if (tipo === 'compra' || tipo === 'gasto') m.egreso = total;
+  // La compra actualiza el costo del producto (último precio pagado)
+  costos.forEach(function(x) { x.p.costo = x.costo; cantSend({ action: 'saveCantinaProd', producto: x.p }); });
+  var i = cantMovs.findIndex(function(x) { return x.id === m.id; });
+  if (i >= 0) cantMovs[i] = m; else cantMovs.push(m);
+  cantSaveLocal();
+  cantSend({ action: 'saveCantinaMov', movimiento: m });
+  closeCantModal(); cantBuildAnios(); renderCantina();
+  toast('✓ ' + CANT_TIPOS[tipo].l + ' guardado' + (costos.length ? ' · costo actualizado en ' + costos.length + ' producto(s)' : ''));
+}
+function cantDelMov(id) {
+  var m = cantMovs.filter(function(x) { return x.id === id; })[0]; if (!m) return;
+  if (!confirm('¿Eliminar este movimiento (' + CANT_TIPOS[m.tipo].l + ' del ' + m.fecha + ')? Se recalculan el saldo y el stock.')) return;
+  cantMovs = cantMovs.filter(function(x) { return x.id !== id; });
+  cantSaveLocal(); cantSend({ action: 'deleteCantinaMov', id: id });
+  renderCantina(); toast('Movimiento eliminado');
+}
+
+// ── Productos: alta / edición ──
+function cantOpenProd(id) {
+  if (!cantInit) { cantLoadLocal(); cantInit = true; }
+  var p = id ? cantProdById(id) : null; cantEditProd = p ? p.id : null;
+  var cats = cantCats().filter(function(c) { return c.t !== 'gasto'; }).map(function(c) { return c.n; });
+  document.getElementById('cant-prod-title').textContent = p ? 'Editar producto' : 'Nuevo producto';
+  document.getElementById('cp-nombre').value = p ? p.nombre : '';
+  document.getElementById('cp-cat').innerHTML = cantOpt(cats, p ? p.categoria : cats[0]);
+  document.getElementById('cp-unidad').innerHTML = cantOpt(CANT_UNIDADES, p ? p.unidad : 'unidad');
+  document.getElementById('cp-costo').value = p ? (p.costo || '') : '';
+  document.getElementById('cp-precio').value = p ? (p.precio || '') : '';
+  document.getElementById('cp-min').value = p ? (p.stockMin || '') : '';
+  document.getElementById('cp-activo').checked = p ? p.activo !== false : true;
+  document.getElementById('cp-del').style.display = p ? '' : 'none';
+  cantProdCat();
+  document.getElementById('cant-prod-overlay').classList.add('open');
+}
+function cantProdCat() { document.getElementById('cp-precio-wrap').style.display = cantCatTipo(cantVal('cp-cat')) === 'venta' ? '' : 'none'; }
+function closeCantProd() { document.getElementById('cant-prod-overlay').classList.remove('open'); }
+function cantSaveProd() {
+  var nombre = cantVal('cp-nombre'), cat = cantVal('cp-cat');
+  if (!nombre) { toast('Ingresá el nombre'); return; }
+  var dup = cantProd.filter(function(p) { return p.id !== cantEditProd && p.nombre.toLowerCase() === nombre.toLowerCase() && p.categoria === cat; })[0];
+  if (dup) { toast('Ya existe "' + nombre + '" en ' + cat); return; }
+  var p = cantEditProd ? cantProdById(cantEditProd) : { id: cantId() };
+  p.nombre = nombre; p.categoria = cat; p.unidad = cantVal('cp-unidad') || 'unidad';
+  p.costo = Number(cantVal('cp-costo')) || 0; p.precio = cantCatTipo(cat) === 'venta' ? (Number(cantVal('cp-precio')) || 0) : 0;
+  p.stockMin = Number(cantVal('cp-min')) || 0; p.activo = document.getElementById('cp-activo').checked;
+  if (!cantEditProd) cantProd.push(p);
+  cantSaveLocal(); cantSend({ action: 'saveCantinaProd', producto: p });
+  closeCantProd(); renderCantina(); toast('✓ Producto guardado');
+}
+function cantDelProd() {
+  var id = cantEditProd; if (!id) return;
+  var usado = cantMovs.some(function(m) { return (m.items || []).some(function(x) { return x.pid === id; }); });
+  if (usado) { toast('Tiene movimientos registrados: desactivalo en lugar de borrarlo'); return; }
+  if (!confirm('¿Borrar este producto?')) return;
+  cantProd = cantProd.filter(function(p) { return p.id !== id; });
+  cantSaveLocal(); cantSend({ action: 'deleteCantinaProd', id: id });
+  closeCantProd(); renderCantina(); toast('Producto borrado');
+}
+
+// ── Configuración: categorías y saldo inicial ──
+function cantOpenCfg() {
+  if (!cantInit) { cantLoadLocal(); cantInit = true; }
+  document.getElementById('cg-saldo').value = cantCfg.saldoInicial || '';
+  document.getElementById('cg-rows').innerHTML = cantCats().map(function(c) { return cantCfgRow(c.n, c.t); }).join('');
+  document.getElementById('cant-cfg-overlay').classList.add('open');
+}
+function cantCfgRow(n, t) {
+  return '<div class="cg-row" data-orig="' + bonoEsc(n) + '" style="display:flex;gap:8px;margin-bottom:6px;align-items:center;">' +
+    '<input type="text" class="cg-n" value="' + bonoEsc(n) + '" style="flex:1;">' +
+    '<select class="cg-t" style="width:210px;">' + Object.keys(CANT_TIPO_CAT).map(function(k) { return '<option value="' + k + '"' + (k === t ? ' selected' : '') + '>' + CANT_TIPO_CAT[k] + '</option>'; }).join('') + '</select>' +
+    '<button class="action-btn" title="Quitar" onclick="this.parentNode.remove()">✕</button></div>';
+}
+function cantCfgAdd() { document.getElementById('cg-rows').insertAdjacentHTML('beforeend', cantCfgRow('', 'venta')); }
+function closeCantCfg() { document.getElementById('cant-cfg-overlay').classList.remove('open'); }
+function cantSaveCfg() {
+  var cats = [], ren = {}, vistos = {}, err = '';
+  cantQS('#cg-rows .cg-row').forEach(function(r) {
+    var n = r.querySelector('.cg-n').value.trim(), t = r.querySelector('.cg-t').value, o = r.getAttribute('data-orig');
+    if (!n) return;
+    if (vistos[n.toLowerCase()]) { err = 'La categoría "' + n + '" está repetida'; return; }
+    vistos[n.toLowerCase()] = 1; cats.push({ n: n, t: t });
+    if (o && o !== n) ren[o] = n;
+  });
+  if (err) { toast(err); return; }
+  if (!cats.length) { toast('Tiene que quedar al menos una categoría'); return; }
+  var nuevos = {}; cats.forEach(function(c) { nuevos[c.n] = 1; });
+  var usadas = {}; cantProd.forEach(function(p) { usadas[p.categoria] = 1; });
+  cantMovs.forEach(function(m) { if (m.categoria) usadas[m.categoria] = 1; (m.items || []).forEach(function(x) { if (x.cat) usadas[x.cat] = 1; }); });
+  var faltan = Object.keys(usadas).filter(function(u) { return !nuevos[u] && !nuevos[ren[u]]; });
+  if (faltan.length) { toast('No se puede quitar "' + faltan[0] + '": tiene productos o movimientos. Renombrala o cambiá su tipo.'); return; }
+  cantCfg = { cats: cats, saldoInicial: Number(cantVal('cg-saldo')) || 0 };
+  // Renombrar en productos y movimientos
+  if (Object.keys(ren).length) {
+    cantProd.forEach(function(p) { if (ren[p.categoria]) { p.categoria = ren[p.categoria]; cantPend.push({ action: 'saveCantinaProd', producto: p }); } });
+    cantMovs.forEach(function(m) {
+      var cambio = false;
+      if (ren[m.categoria]) { m.categoria = ren[m.categoria]; cambio = true; }
+      (m.items || []).forEach(function(x) { if (x.cat && ren[x.cat]) { x.cat = ren[x.cat]; cambio = true; } });
+      if (cambio) cantPend.push({ action: 'saveCantinaMov', movimiento: m });
+    });
+  }
+  cantSaveLocal(); cantSend({ action: 'saveCantinaCfg', cfg: cantCfg });
+  closeCantCfg(); renderCantina(); toast('✓ Configuración guardada');
+}
+
+// ── CSV ──
+function exportCantinaCSV(cual) {
+  var calc = cantCalc(), rows;
+  if (cual === 'stock') {
+    rows = [['Producto', 'Categoria', 'Unidad', 'Stock', 'Aproximado', 'Minimo', 'Costo', 'Valor', 'Precio']].concat(cantProd.filter(function(p) { return cantCatTipo(p.categoria) !== 'gasto'; }).map(function(p) {
+      var s = calc.stock[p.id] || 0; return [p.nombre, p.categoria, p.unidad, s, calc.approx[p.id] ? 'si' : 'no', p.stockMin || 0, p.costo || 0, Math.max(s, 0) * (p.costo || 0), p.precio || 0]; }));
+  } else {
+    rows = [['Fecha', 'Tipo', 'Evento', 'Detalle evento', 'Categoria', 'Productos', 'Detalle', 'Medios', 'Ingreso', 'Egreso', 'Saldo', 'Cargo']].concat(cantMovsFiltrados().map(function(m) {
+      var tmp = document.createElement('div'); tmp.innerHTML = cantResumenItems(m);
+      return [m.fecha, (CANT_TIPOS[m.tipo] || {}).l || m.tipo, m.evento, m.eventoDesc, m.categoria, tmp.textContent, m.detalle,
+        Object.keys(m.medios || {}).map(function(k) { return k + ' ' + m.medios[k]; }).join(' / '), m.ingreso || 0, m.egreso || 0, Math.round(calc.saldos[m.id]), m.usuario || '']; }));
+  }
+  var csv = rows.map(function(r) { return r.map(function(v) { v = String(v == null ? '' : v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n');
+  var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'cantina_' + cual + '_' + cantAnio() + (cantMes() ? '_' + cantMes() : '') + '.csv'; a.click();
+  toast('CSV exportado');
 }
 
 // ══════════════════════════════════════════
